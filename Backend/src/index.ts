@@ -19,6 +19,7 @@ import {
     verifyUser,
     UsernameTakenError,
 } from './db';
+import { initGuestbook, registerGuestbookRoutes, isGuestbookRequest, handleGuestbookSocket } from './guestbook';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me-in-production';
@@ -48,6 +49,8 @@ app.use(express.json());
 app.get('/health', (_req, res) => {
     res.json({ ok: true });
 });
+
+registerGuestbookRoutes(app);
 
 app.post('/api/signup', async (req, res) => {
     const { username, password } = req.body ?? {};
@@ -138,9 +141,16 @@ function findMember(socket: WebSocket, roomId: string): Member | undefined {
 
 async function main() {
     await initDb();
+    await initGuestbook();
     console.log("Database schema ready");
 
     wss.on("connection", function (socket, req) {
+        // The guestbook socket is public (no login), so it's routed before the token check.
+        if (isGuestbookRequest(req)) {
+            handleGuestbookSocket(socket, req);
+            return;
+        }
+
         // Authenticate the socket using the JWT passed as a query param,
         // e.g. wss://host?token=xxxx. The username is taken from the
         // verified token from here on — never trusted from message payloads.

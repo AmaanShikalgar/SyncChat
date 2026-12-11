@@ -14,7 +14,7 @@ if (!connectionString) {
 // string signals it's needed.
 const needsSsl = connectionString.includes('sslmode=require') || connectionString.includes('neon.tech');
 
-const pool = new Pool({
+export const pool = new Pool({
     connectionString,
     ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
 });
