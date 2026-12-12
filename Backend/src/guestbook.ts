@@ -18,7 +18,10 @@ const TEXT_MAX = 140;
 const LIST_LIMIT = 30;
 const POST_GAP_MS = 60_000; // one note per minute per IP
 const POSTS_PER_DAY = 5;
-const SOCKETS_PER_IP = 4;
+// Generous on purpose: phones on mobile data and office/college Wi-Fi share one public IP
+// (carrier NAT), so a small cap locks out strangers. It only guards against one client opening
+// hundreds of sockets; the heartbeat in index.ts clears dead ones.
+const SOCKETS_PER_IP = 20;
 
 const ADMIN_TOKEN = process.env.GUESTBOOK_ADMIN_TOKEN || '';
 const SALT = process.env.JWT_SECRET || 'guestbook';
@@ -124,6 +127,7 @@ export async function handleGuestbookSocket(socket: WebSocket, req: IncomingMess
     const ip = hashIp(ipOf(req));
     const open = socketsPerIp.get(ip) ?? 0;
     if (open >= SOCKETS_PER_IP) {
+        console.warn(`Guestbook: refused a socket, ${open} already open from ip ${ip.slice(0, 8)} (${readers.size} readers total)`);
         socket.close(4029, 'Too many connections');
         return;
     }
