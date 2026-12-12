@@ -103,6 +103,29 @@ app.post('/api/signin', async (req, res) => {
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
+// Heartbeat: a socket whose other end vanished (phone locked, tab killed, a proxy dropping the
+// connection) never sends a close, so it would stay counted forever: in chat presence, in the
+// guestbook's reader count and in its per-IP connection limit. Ping every socket on an interval
+// (browsers answer pings on their own) and terminate any that didn't answer the previous one;
+// terminate() fires the normal 'close' handlers, so all of that bookkeeping is cleaned up.
+const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS) || 30_000;
+const alive = new WeakMap<WebSocket, boolean>();
+wss.on('connection', (socket) => {
+    alive.set(socket, true);
+    socket.on('pong', () => alive.set(socket, true));
+});
+const heartbeat = setInterval(() => {
+    for (const socket of wss.clients) {
+        if (alive.get(socket) === false) {
+            socket.terminate();
+            continue;
+        }
+        alive.set(socket, false);
+        socket.ping();
+    }
+}, HEARTBEAT_MS);
+wss.on('close', () => clearInterval(heartbeat));
+
 interface Member {
     socket: WebSocket;
     room: string;
