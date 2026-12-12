@@ -68,10 +68,22 @@ function clean(value: unknown, max: number): string | null {
 
 const posts = new Map<string, number[]>();
 
+// Render appends to X-Forwarded-For without clearing what the client sent, so its first entry can be forged
+// (and a forger would get a fresh rate limit per post). Render sits behind Cloudflare, whose edge sets
+// True-Client-IP / CF-Connecting-IP from the real connection, so prefer those. X-Forwarded-For stays as a
+// fallback for anywhere they're missing (local runs), which is no weaker than before.
+function header(req: Request | IncomingMessage, name: string): string | undefined {
+    const v = req.headers[name];
+    return (Array.isArray(v) ? v[0] : v)?.split(',')[0]?.trim() || undefined;
+}
 function ipOf(req: Request | IncomingMessage): string {
-    const fwd = req.headers['x-forwarded-for'];
-    const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
-    return first || req.socket.remoteAddress || 'unknown';
+    return (
+        header(req, 'true-client-ip') ??
+        header(req, 'cf-connecting-ip') ??
+        header(req, 'x-forwarded-for') ??
+        req.socket.remoteAddress ??
+        'unknown'
+    );
 }
 
 function hashIp(ip: string): string {
